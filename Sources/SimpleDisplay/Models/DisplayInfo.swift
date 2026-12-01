@@ -25,10 +25,10 @@ struct DisplayInfo: Identifiable, Equatable {
     var isActive: Bool { isEnabled }
     var isMirrored: Bool { mirroredToDisplayID != kCGNullDirectDisplay }
 
-    func with(name: String, isVirtual: Bool) -> DisplayInfo {
+    func with(name: String, isVirtual: Bool, availableModes: [DisplayMode]? = nil) -> DisplayInfo {
         DisplayInfo(
             id: id, uuid: uuid, name: name, currentMode: currentMode,
-            availableModes: availableModes, isVirtual: isVirtual,
+            availableModes: availableModes ?? self.availableModes, isVirtual: isVirtual,
             isBuiltIn: isBuiltIn, isMain: isMain, isEnabled: isEnabled,
             mirroredToDisplayID: mirroredToDisplayID,
             physicalSize: physicalSize, backingScaleFactor: backingScaleFactor

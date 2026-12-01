@@ -193,7 +193,14 @@ final class DisplayManagerViewModel {
             )
             let isVirtual = isManaged || isExternalVirtual
             let displayName = isManaged ? (virtualDisplayNames[info.id] ?? info.name) : info.name
-            return info.with(name: displayName, isVirtual: isVirtual)
+            var filteredModes: [DisplayMode]? = nil
+            if isManaged, let cfg = virtualService.config(for: info.id) {
+                let capped = info.availableModes.filter {
+                    $0.pixelWidth <= cfg.width && $0.pixelHeight <= cfg.height
+                }
+                if !capped.isEmpty { filteredModes = capped }
+            }
+            return info.with(name: displayName, isVirtual: isVirtual, availableModes: filteredModes)
         }
 
         // Re-attach rows for disabled displays that have left the online list,

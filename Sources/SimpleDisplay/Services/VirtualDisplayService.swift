@@ -10,6 +10,7 @@ final class VirtualDisplayService {
 
     private var activeDisplays: [CGDirectDisplayID: VirtualDisplayWrapper] = [:]
     private var displayConfigMap: [CGDirectDisplayID: UUID] = [:]
+    private var inMemoryConfigs: [UUID: VirtualDisplayConfig] = [:]
     var onDisplayTerminated: ((CGDirectDisplayID) -> Void)?
 
     // MARK: - Stable serial numbers (the real ColorSync fix)
@@ -54,10 +55,10 @@ final class VirtualDisplayService {
         serialByDisplay[displayID]
     }
 
-    /// The saved config of a live virtual display.
+    /// The saved (or in-memory) config of a live virtual display.
     func config(for displayID: CGDirectDisplayID) -> VirtualDisplayConfig? {
         guard let configID = displayConfigMap[displayID] else { return nil }
-        return loadConfigs().first { $0.configID == configID }
+        return inMemoryConfigs[configID] ?? loadConfigs().first { $0.configID == configID }
     }
 
     private func releaseSerial(for displayID: CGDirectDisplayID) {
@@ -231,6 +232,7 @@ final class VirtualDisplayService {
 
         activeDisplays[displayID] = wrapper
         displayConfigMap[displayID] = config.configID
+        inMemoryConfigs[config.configID] = config
         serialByDisplay[displayID] = serial
 
 
@@ -268,6 +270,16 @@ final class VirtualDisplayService {
 
     private func updatePersistedConfig(id: CGDirectDisplayID, width: Int, height: Int, refreshRate: Double, hiDPI: Bool) {
         guard let configID = displayConfigMap[id] else { return }
+        if var mem = inMemoryConfigs[configID] {
+            mem.width = width
+            mem.height = height
+            mem.refreshRate = refreshRate
+            mem.hiDPI = hiDPI
+            mem.modeWidth = nil
+            mem.modeHeight = nil
+            mem.modeHiDPI = nil
+            inMemoryConfigs[configID] = mem
+        }
         var configs = loadConfigs()
         if let idx = configs.firstIndex(where: { $0.configID == configID }) {
             configs[idx].width = width
@@ -286,6 +298,14 @@ final class VirtualDisplayService {
     /// re-applied after topology changes and on the next launch.
     func setChosenMode(id: CGDirectDisplayID, width: Int, height: Int, hiDPI: Bool) {
         guard let configID = displayConfigMap[id] else { return }
+        if var mem = inMemoryConfigs[configID] {
+            if width == mem.width && height == mem.height && hiDPI == mem.hiDPI {
+                mem.modeWidth = nil; mem.modeHeight = nil; mem.modeHiDPI = nil
+            } else {
+                mem.modeWidth = width; mem.modeHeight = height; mem.modeHiDPI = hiDPI
+            }
+            inMemoryConfigs[configID] = mem
+        }
         var configs = loadConfigs()
         guard let idx = configs.firstIndex(where: { $0.configID == configID }) else { return }
         let c = configs[idx]
@@ -343,6 +363,7 @@ final class VirtualDisplayService {
 
     private func removeConfigMatching(id: CGDirectDisplayID) {
         guard let configID = displayConfigMap.removeValue(forKey: id) else { return }
+        inMemoryConfigs.removeValue(forKey: configID)
         var configs = loadConfigs()
         configs.removeAll { $0.configID == configID }
         writeConfigs(configs)
