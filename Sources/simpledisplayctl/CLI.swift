@@ -21,6 +21,7 @@ struct CLI {
         case "reconfigure": runReconfigure(rest)
         case "enable":      runSetEnabled(rest, enabled: true)
         case "disable":     runSetEnabled(rest, enabled: false)
+        case "main":        runSetMain(rest)
         case "mirror":      runSetMirrored(rest, mirrored: true)
         case "unmirror":    runSetMirrored(rest, mirrored: false)
         case "mode":        runSetMode(rest)
@@ -61,6 +62,11 @@ private func runSetEnabled(_ args: [String], enabled: Bool) {
     let opts = Options(args)
     let verb = enabled ? "enable" : "disable"
     dispatch(.setEnabled(target: target(opts, verb: verb), enabled: enabled, headless: !enabled && opts.flag("--headless")))
+}
+
+/// Set an active display as the primary (main) display.
+private func runSetMain(_ args: [String]) {
+    dispatch(.setMain(target: target(Options(args), verb: "main")))
 }
 
 /// Mirror a physical display onto the main display, or stop mirroring it.
@@ -161,6 +167,7 @@ private func printUsage() {
                    Turn a display off (it goes dark and leaves the desktop).
                    If it is the last visible display the app turns it back on
                    after 15 s unless someone confirms; --headless confirms now.
+      main         --id N | --name S        Set a display as the primary (main) display.
       mirror       --id N | --name S        Mirror a physical display onto the main one.
       unmirror     --id N | --name S        Stop mirroring it.
       mode         --id N | --name S --width N --height N [--hidpi | --no-hidpi] [--refresh N]

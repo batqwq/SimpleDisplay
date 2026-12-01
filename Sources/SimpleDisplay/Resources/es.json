@@ -15,6 +15,7 @@
   "footer_compat": "macOS 14+ \u2022 Apple Silicon e Intel",
   "badge_main": "Principal",
   "badge_set_main": "Hacer principal",
+  "badge_set_secondary": "Hacer secundaria",
   "badge_virtual": "Virtual",
   "badge_disabled": "Desactivado",
   "no_displays": "No se encontraron pantallas",
@@ -69,5 +70,18 @@
   "error_virtual": "Pantalla virtual no disponible: %@",
   "preset_tv": "TV y otros",
   "unknown_virtual_display_id": "No existe pantalla virtual con ID %@",
-  "unknown_virtual_display_name": "No existe pantalla virtual llamada \"%@\""
+  "unknown_virtual_display_name": "No existe pantalla virtual llamada \"%@\"",
+  "uu_section_title": "Automatización UU Remote",
+  "uu_status_connected": "UU Remote conectado",
+  "uu_status_standby": "UU Remote en espera",
+  "uu_status_not_running": "UURemoteServer no iniciado",
+  "uu_auto_toggle_quick": "Crear pantalla virtual y poner como principal al conectar UU",
+  "uu_auto_create_virtual": "Crear pantalla virtual al conectar UU",
+  "uu_auto_set_main": "Poner pantalla virtual / UU como principal al conectar",
+  "uu_restore_on_disconnect": "Restaurar principal física al desconectar UU",
+  "uu_preset_label": "Preajuste virtual",
+  "uu_apply_now": "Virtual Principal",
+  "uu_restore_now": "Restaurar",
+  "uu_applying_virtual_main": "Configurando pantalla principal para UU...",
+  "uu_restoring_main": "Restaurando pantalla principal física..."
 }

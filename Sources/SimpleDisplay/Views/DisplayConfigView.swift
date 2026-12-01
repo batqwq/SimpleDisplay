@@ -35,6 +35,7 @@ let devicePresets: [DevicePreset] = [
     .init(name: "iPhone 15 Pro Max", width: 1290, height: 2796, category: .iphone),
     .init(name: "iPhone 15 Pro", width: 1179, height: 2556, category: .iphone),
     .init(name: "iPad Pro 13\"", width: 2752, height: 2064, category: .ipad),
+    .init(name: "UU / iPad 2736×2048", width: 2736, height: 2048, category: .ipad),
     .init(name: "iPad Pro 11\"", width: 2420, height: 1668, category: .ipad),
     .init(name: "iPad Air 13\"", width: 2732, height: 2048, category: .ipad),
     .init(name: "iPad Air 11\"", width: 2360, height: 1640, category: .ipad),

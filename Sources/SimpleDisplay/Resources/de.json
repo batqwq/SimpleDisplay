@@ -15,6 +15,7 @@
   "footer_compat": "macOS 14+ \u2022 Apple Silicon & Intel",
   "badge_main": "Haupt",
   "badge_set_main": "Als Haupt",
+  "badge_set_secondary": "Als Neben",
   "badge_virtual": "Virtuell",
   "badge_disabled": "Deaktiviert",
   "no_displays": "Keine Bildschirme gefunden",
@@ -69,5 +70,18 @@
   "error_virtual": "Virtueller Bildschirm nicht verfügbar: %@",
   "preset_tv": "TV & Andere",
   "unknown_virtual_display_id": "Kein virtueller Bildschirm mit ID %@",
-  "unknown_virtual_display_name": "Kein virtueller Bildschirm namens \"%@\""
+  "unknown_virtual_display_name": "Kein virtueller Bildschirm namens \"%@\"",
+  "uu_section_title": "UU Remote-Automatik",
+  "uu_status_connected": "UU Remote verbunden",
+  "uu_status_standby": "UU Remote bereit",
+  "uu_status_not_running": "UURemoteServer läuft nicht",
+  "uu_auto_toggle_quick": "Bei UU-Verbindung virtuellen Bildschirm erstellen & als Haupt setzen",
+  "uu_auto_create_virtual": "Virtuellen Bildschirm bei UU-Verbindung erstellen",
+  "uu_auto_set_main": "Virtuellen / UU-Bildschirm bei Verbindung als Haupt setzen",
+  "uu_restore_on_disconnect": "Beim Trennen Hauptbildschirm wiederherstellen",
+  "uu_preset_label": "Virtuelle Vorlage",
+  "uu_apply_now": "Virtuell Haupt",
+  "uu_restore_now": "Haupt zurück",
+  "uu_applying_virtual_main": "UU-Hauptbildschirm wird eingerichtet...",
+  "uu_restoring_main": "Physischer Hauptbildschirm wird wiederhergestellt..."
 }

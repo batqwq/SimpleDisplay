@@ -31,6 +31,7 @@ struct SettingsView: View {
 
             Divider()
 
+            ScrollView {
             VStack(spacing: 0) {
                 // About card at top
                 HStack(spacing: 14) {
@@ -45,6 +46,85 @@ struct SettingsView: View {
                     Spacer()
                 }
                 .padding(16)
+
+                // UU Remote Auto-Display settings
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: locale.t("uu_section_title"))
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+
+                    VStack(spacing: 1) {
+                        settingsRow {
+                            Toggle(isOn: Binding(
+                                get: { viewModel.uuAutoCreateVirtual },
+                                set: { viewModel.uuAutoCreateVirtual = $0 }
+                            )) {
+                                HStack(spacing: 10) {
+                                    settingsIcon("rectangle.dashed.badge.record", color: .purple)
+                                    Text(verbatim: locale.t("uu_auto_create_virtual"))
+                                        .font(.callout)
+                                }
+                            }
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        }
+
+                        settingsRow {
+                            Toggle(isOn: Binding(
+                                get: { viewModel.uuAutoSetMain },
+                                set: { viewModel.uuAutoSetMain = $0 }
+                            )) {
+                                HStack(spacing: 10) {
+                                    settingsIcon("star.fill", color: .blue)
+                                    Text(verbatim: locale.t("uu_auto_set_main"))
+                                        .font(.callout)
+                                }
+                            }
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        }
+
+                        settingsRow {
+                            Toggle(isOn: Binding(
+                                get: { viewModel.uuRestoreOnDisconnect },
+                                set: { viewModel.uuRestoreOnDisconnect = $0 }
+                            )) {
+                                HStack(spacing: 10) {
+                                    settingsIcon("arrow.uturn.backward", color: .orange)
+                                    Text(verbatim: locale.t("uu_restore_on_disconnect"))
+                                        .font(.callout)
+                                }
+                            }
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        }
+
+                        settingsRow {
+                            HStack(spacing: 10) {
+                                settingsIcon("aspectratio", color: .indigo)
+                                Text(verbatim: locale.t("uu_preset_label"))
+                                    .font(.callout)
+                                Spacer()
+                                Picker("", selection: Binding(
+                                    get: { viewModel.uuVirtualPresetID },
+                                    set: { viewModel.uuVirtualPresetID = $0 }
+                                )) {
+                                    ForEach(UUVirtualPreset.all) { preset in
+                                        Text(verbatim: preset.label).tag(preset.id)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .frame(maxWidth: 230)
+                            }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 12)
+                }
+                .padding(.bottom, 12)
 
                 // Settings rows
                 VStack(spacing: 1) {
@@ -167,6 +247,8 @@ struct SettingsView: View {
                     .padding(.top, 14)
                     .padding(.bottom, 8)
             }
+            }
+            .frame(maxHeight: 460)
         }
         .onAppear {
             let status = SMAppService.mainApp.status

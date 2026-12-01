@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls { handle(url) }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        viewModel.cleanupBeforeTermination()
+    }
+
     private func handle(_ url: URL) {
         let now = Date()
         if let last = lastHandled,

@@ -25,6 +25,27 @@ struct HeadlessPending: Equatable {
     var secondsLeft: Int
 }
 
+/// Preset resolutions for auto-created virtual displays (all 16px-aligned for NVENC).
+struct UUVirtualPreset: Identifiable, Hashable {
+    let id: String
+    let label: String
+    let width: Int
+    let height: Int
+    let hiDPI: Bool
+
+    static let all: [UUVirtualPreset] = [
+        UUVirtualPreset(id: "2736x2048_hidpi", label: "2736 × 2048 HiDPI (1368×1024 · NVENC)", width: 2736, height: 2048, hiDPI: true),
+        UUVirtualPreset(id: "2560x1600_hidpi", label: "2560 × 1600 HiDPI (1280×800)", width: 2560, height: 1600, hiDPI: true),
+        UUVirtualPreset(id: "3200x2000_hidpi", label: "3200 × 2000 HiDPI (1600×1000)", width: 3200, height: 2000, hiDPI: true),
+        UUVirtualPreset(id: "2560x1440_1x", label: "2560 × 1440 (1x QHD)", width: 2560, height: 1440, hiDPI: false),
+        UUVirtualPreset(id: "1920x1080_1x", label: "1920 × 1080 (1x FHD)", width: 1920, height: 1080, hiDPI: false),
+    ]
+
+    static func byID(_ id: String) -> UUVirtualPreset {
+        all.first { $0.id == id } ?? all[0]
+    }
+}
+
 @MainActor
 @Observable
 final class DisplayManagerViewModel {
@@ -68,9 +89,47 @@ final class DisplayManagerViewModel {
     var headlessPending: HeadlessPending?
     private var headlessTask: Task<Void, Never>?
 
+    // MARK: - UU Remote Auto-Display State
+
+    var uuServerRunning: Bool = false
+    var uuConnected: Bool = false
+    var uuAutoCreatedDisplayID: CGDirectDisplayID?
+    private var uuPreviousMainUUID: String?
+    private var uuAutomationTask: Task<Void, Never>?
+    private let uuWatcher = UURemoteWatcher()
+
+    private let uuAutoCreateKey = "com.simpledisplay.uu.autoCreateVirtual"
+    private let uuAutoSetMainKey = "com.simpledisplay.uu.autoSetMain"
+    private let uuRestoreKey = "com.simpledisplay.uu.restoreOnDisconnect"
+    private let uuPresetKey = "com.simpledisplay.uu.virtualPreset"
+
+    var uuAutoCreateVirtual: Bool {
+        didSet { UserDefaults.standard.set(uuAutoCreateVirtual, forKey: uuAutoCreateKey) }
+    }
+    var uuAutoSetMain: Bool {
+        didSet { UserDefaults.standard.set(uuAutoSetMain, forKey: uuAutoSetMainKey) }
+    }
+    var uuRestoreOnDisconnect: Bool {
+        didSet { UserDefaults.standard.set(uuRestoreOnDisconnect, forKey: uuRestoreKey) }
+    }
+    var uuVirtualPresetID: String {
+        didSet { UserDefaults.standard.set(uuVirtualPresetID, forKey: uuPresetKey) }
+    }
+
+    var uuPreset: UUVirtualPreset { UUVirtualPreset.byID(uuVirtualPresetID) }
+
     init() {
+        let ud = UserDefaults.standard
+        uuAutoCreateVirtual = ud.object(forKey: uuAutoCreateKey) as? Bool ?? true
+        uuAutoSetMain = ud.object(forKey: uuAutoSetMainKey) as? Bool ?? true
+        uuRestoreOnDisconnect = ud.object(forKey: uuRestoreKey) as? Bool ?? true
+        uuVirtualPresetID = ud.string(forKey: uuPresetKey) ?? UUVirtualPreset.all[0].id
+
         virtualService.onDisplayTerminated = { [weak self] id in
             self?.virtualDisplayIDs.remove(id)
+            if self?.uuAutoCreatedDisplayID == id {
+                self?.uuAutoCreatedDisplayID = nil
+            }
             self?.debouncedRefresh()
         }
         let restored = virtualService.restoreSavedDisplays()
@@ -90,6 +149,7 @@ final class DisplayManagerViewModel {
         Task {
             await settleAndRefresh()
             await applyPersistedState()
+            startUUWatcher()
         }
         registerForDisplayChanges()
         registerForSleepWake()
@@ -118,13 +178,21 @@ final class DisplayManagerViewModel {
 
     // MARK: - Data Loading
 
+    func isManagedVirtual(_ display: DisplayInfo) -> Bool {
+        virtualDisplayIDs.contains(display.id)
+    }
+
     func refresh() {
         isLoading = true
         let physical = displayService.fetchDisplays()
         let vIDs = virtualDisplayIDs
         var result = physical.map { info in
-            let isVirtual = vIDs.contains(info.id)
-            let displayName = isVirtual ? (virtualDisplayNames[info.id] ?? info.name) : info.name
+            let isManaged = vIDs.contains(info.id)
+            let isExternalVirtual = !isManaged && displayService.isLikelyExternalVirtualDisplay(
+                id: info.id, name: info.name, isBuiltIn: info.isBuiltIn
+            )
+            let isVirtual = isManaged || isExternalVirtual
+            let displayName = isManaged ? (virtualDisplayNames[info.id] ?? info.name) : info.name
             return info.with(name: displayName, isVirtual: isVirtual)
         }
 
@@ -255,11 +323,21 @@ final class DisplayManagerViewModel {
             guard let config = virtualService.config(for: display.id) else { continue }
             let want = config.wantedMode
             let current = display.currentMode
-            if current.width == want.width && current.height == want.height && current.isHiDPI == want.hiDPI {
+            let usesPanelHiDPI = (config.modeWidth == nil && config.hiDPI)
+            let matchesCurrent: Bool
+            if usesPanelHiDPI {
+                matchesCurrent = current.pixelWidth == config.width && current.pixelHeight == config.height && current.isHiDPI
+            } else {
+                matchesCurrent = current.width == want.width && current.height == want.height && current.isHiDPI == want.hiDPI
+            }
+            if matchesCurrent {
                 continue
             }
             guard let wanted = display.availableModes.first(where: {
-                $0.width == want.width && $0.height == want.height && $0.isHiDPI == want.hiDPI
+                if usesPanelHiDPI {
+                    return $0.pixelWidth == config.width && $0.pixelHeight == config.height && $0.isHiDPI
+                }
+                return $0.width == want.width && $0.height == want.height && $0.isHiDPI == want.hiDPI
             }) else {
                 logger.warning("Virtual display '\(display.name)' offers no \(want.width)x\(want.height)\(want.hiDPI ? " HiDPI" : "") mode to enforce")
                 continue
@@ -304,25 +382,49 @@ final class DisplayManagerViewModel {
         }
     }
 
-    // MARK: - Set Main Display
+    // MARK: - Set Main / Secondary Display
 
-    func setAsMainDisplay(_ display: DisplayInfo) {
-        guard display.isActive, !display.isMain, !isBusy else { return }
+    var canSwapMainDisplay: Bool {
+        displays.filter { $0.isActive && !$0.isMirrored }.count >= 2
+    }
+
+    func setAsMainDisplay(_ display: DisplayInfo, persistMain: Bool = true) {
+        guard display.isActive, !display.isMain, !display.isMirrored, !isBusy else { return }
         isBusy = true
         busyMessage = t("setting_main")
         Task {
             defer { isBusy = false; busyMessage = nil }
             do {
-                try displayService.setMainDisplay(display.id)
+                try displayService.setMainDisplay(display.id, permanently: persistMain)
             } catch {
                 errorMessage = error.localizedDescription
                 return
             }
-            if let uuid = display.uuid {
+            if persistMain, let uuid = display.uuid {
                 statePersistence.recordMain(uuid: uuid)
             }
             await settleAndRefresh()
         }
+    }
+
+    /// Demotes the current main display to secondary by promoting the best other
+    /// active, non-mirrored display (preferring built-in/physical when demoting a
+    /// virtual display, or another active display otherwise).
+    func setAsSecondaryDisplay(_ display: DisplayInfo) {
+        guard display.isActive, display.isMain, !isBusy else { return }
+        let others = displays.filter { $0.isActive && !$0.isMirrored && $0.id != display.id }
+        let target: DisplayInfo?
+        if display.isVirtual {
+            target = others.first(where: { $0.isBuiltIn })
+                ?? others.first(where: { !$0.isVirtual })
+                ?? others.first
+        } else {
+            target = others.first(where: { $0.isVirtual })
+                ?? others.first(where: { $0.isBuiltIn })
+                ?? others.first
+        }
+        guard let target else { return }
+        setAsMainDisplay(target, persistMain: !target.isVirtual || isManagedVirtual(target))
     }
 
     // MARK: - Enable / Disable Display
@@ -793,6 +895,16 @@ final class DisplayManagerViewModel {
                 toggleDisplay(display, headless: headless)
             }
 
+        case .setMain(let target):
+            refresh()
+            guard let display = firstDisplay(matching: target) else {
+                errorMessage = "No display matches \(String(describing: target))"
+                return
+            }
+            if !display.isMain {
+                setAsMainDisplay(display)
+            }
+
         case .setMirrored(let target, let mirrored):
             refresh()
             guard let display = firstDisplay(matching: target) else {
@@ -1059,6 +1171,178 @@ final class DisplayManagerViewModel {
                 logger.warning("Could not restore mirror of '\(display.name)' onto '\(target.name)'")
             }
         }
+    }
+
+    // MARK: - UU Remote Auto-Display
+
+    private func startUUWatcher() {
+        uuWatcher.onStateUpdated = { [weak self] state in
+            guard let self else { return }
+            self.uuServerRunning = state.serverRunning
+            self.uuConnected = state.isStreaming
+        }
+        uuWatcher.onConnectionChanged = { [weak self] connected in
+            guard let self else { return }
+            self.scheduleUUAutomation(connected: connected)
+        }
+        uuWatcher.start()
+    }
+
+    private func scheduleUUAutomation(connected: Bool) {
+        uuAutomationTask?.cancel()
+        uuAutomationTask = Task { [weak self] in
+            guard let self else { return }
+            while self.isBusy {
+                try? await Task.sleep(for: .milliseconds(200))
+                if Task.isCancelled { return }
+            }
+            if connected {
+                await self.applyUURemoteConnectedState()
+            } else {
+                await self.restoreAfterUUDisconnect()
+            }
+        }
+    }
+
+    /// Manually runs the "create virtual display if needed + promote to main" workflow.
+    func triggerUUVirtualMainNow() {
+        scheduleUUAutomation(connected: true)
+    }
+
+    /// Manually restores the physical/built-in display as main and removes any temporary UU virtual display.
+    func restoreBuiltInMainNow() {
+        scheduleUUAutomation(connected: false)
+    }
+
+    /// Ensures quitting while a temporary UU virtual display is main safely promotes
+    /// the physical display back before tearing down virtual displays.
+    func cleanupBeforeTermination() {
+        uuWatcher.stop()
+        uuAutomationTask?.cancel()
+        guard let autoID = uuAutoCreatedDisplayID else { return }
+        refresh()
+        if CGMainDisplayID() == autoID {
+            let fallback = uuPreviousMainUUID.flatMap { uuid in
+                displays.first(where: { $0.uuid == uuid && $0.isActive && !$0.isMirrored })
+            } ?? displays.first(where: { $0.isBuiltIn && $0.isActive && !$0.isMirrored && $0.id != autoID })
+              ?? displays.first(where: { !$0.isVirtual && $0.isActive && !$0.isMirrored && $0.id != autoID })
+            if let fallback {
+                try? displayService.setMainDisplay(fallback.id, permanently: false)
+            }
+        }
+        virtualService.removeVirtualDisplay(id: autoID)
+        virtualDisplayIDs.remove(autoID)
+        virtualDisplayNames.removeValue(forKey: autoID)
+        uuAutoCreatedDisplayID = nil
+    }
+
+    private func applyUURemoteConnectedState() async {
+        guard uuAutoCreateVirtual || uuAutoSetMain else { return }
+        guard !isBusy else { return }
+        isBusy = true
+        busyMessage = t("uu_applying_virtual_main")
+        defer { isBusy = false; busyMessage = nil }
+
+        refresh()
+        if let currentMain = displays.first(where: { $0.isMain }), !currentMain.isVirtual, let uuid = currentMain.uuid {
+            uuPreviousMainUUID = uuid
+        }
+
+        // Look for an already-active non-mirrored virtual display (UU's own or SimpleDisplay's).
+        var targetVirtual = displays.first(where: { $0.isVirtual && $0.isActive && !$0.isMirrored })
+
+        // Re-enable a disabled managed virtual display if one exists before creating a new one.
+        if targetVirtual == nil, let disabledVirtual = displays.first(where: { $0.isVirtual && !$0.isActive }) {
+            let tid = disabledVirtual.uuid.flatMap { displayService.displayID(forUUID: $0) } ?? disabledVirtual.id
+            do {
+                try displayService.enableDisplay(tid)
+                await settleAndRefresh()
+                targetVirtual = displays.first(where: { $0.isVirtual && $0.isActive && !$0.isMirrored })
+            } catch {
+                logger.warning("Could not re-enable existing virtual display: \(error.localizedDescription)")
+            }
+        }
+
+        // Create a temporary UU virtual display when requested and none is active.
+        if targetVirtual == nil && uuAutoCreateVirtual {
+            let preset = uuPreset
+            let cfg = VirtualDisplayService.VirtualDisplayConfig(
+                name: "UU Virtual",
+                width: preset.width,
+                height: preset.height,
+                refreshRate: 60.0,
+                hiDPI: preset.hiDPI
+            )
+            do {
+                let newID = try virtualService.createVirtualDisplay(config: cfg, persist: false)
+                virtualDisplayIDs.insert(newID)
+                virtualDisplayNames[newID] = cfg.name
+                uuAutoCreatedDisplayID = newID
+                logger.info("UU connected: created virtual display \(preset.width)x\(preset.height) (hiDPI=\(preset.hiDPI)) -> ID \(newID)")
+                await settleAndRefresh()
+                targetVirtual = displays.first(where: { $0.id == newID && $0.isActive })
+                    ?? displays.first(where: { $0.isVirtual && $0.isActive && !$0.isMirrored })
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+
+        if uuAutoSetMain, let target = targetVirtual, !target.isMain, target.isActive, !target.isMirrored {
+            do {
+                try displayService.setMainDisplay(target.id, permanently: false)
+                logger.info("UU connected: promoted '\(target.name)' (ID \(target.id)) to main display")
+                await settleAndRefresh()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func restoreAfterUUDisconnect() async {
+        guard uuRestoreOnDisconnect else { return }
+        guard !isBusy else { return }
+        refresh()
+
+        let autoID = uuAutoCreatedDisplayID
+        let currentMain = displays.first(where: { $0.isMain })
+        let needMainRestore = currentMain?.isVirtual == true || (autoID != nil && currentMain?.id == autoID)
+        guard needMainRestore || autoID != nil else { return }
+
+        isBusy = true
+        busyMessage = t("uu_restoring_main")
+        defer { isBusy = false; busyMessage = nil }
+
+        if needMainRestore {
+            let restoreTarget = uuPreviousMainUUID.flatMap { uuid in
+                displays.first(where: { $0.uuid == uuid && $0.isActive && !$0.isMirrored })
+            } ?? displays.first(where: { $0.isBuiltIn && $0.isActive && !$0.isMirrored })
+              ?? displays.first(where: { !$0.isVirtual && $0.isActive && !$0.isMirrored })
+
+            if let restoreTarget, !restoreTarget.isMain {
+                do {
+                    try displayService.setMainDisplay(restoreTarget.id, permanently: false)
+                    logger.info("UU disconnected: restored '\(restoreTarget.name)' (ID \(restoreTarget.id)) as main display")
+                    await settleAndRefresh()
+                } catch {
+                    errorMessage = error.localizedDescription
+                    return
+                }
+            }
+        }
+
+        if let autoID, CGMainDisplayID() != autoID {
+            if let autoDisplay = displays.first(where: { $0.id == autoID }) {
+                await forgetDisabledState(of: autoDisplay)
+            }
+            virtualService.removeVirtualDisplay(id: autoID)
+            virtualDisplayIDs.remove(autoID)
+            virtualDisplayNames.removeValue(forKey: autoID)
+            uuAutoCreatedDisplayID = nil
+            logger.info("UU disconnected: removed auto-created virtual display (ID \(autoID))")
+            await settleAndRefresh()
+        }
+        uuPreviousMainUUID = nil
     }
 
 }

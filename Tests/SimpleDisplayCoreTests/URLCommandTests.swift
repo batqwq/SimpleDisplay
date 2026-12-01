@@ -171,6 +171,18 @@ final class URLCommandTests: XCTestCase {
         XCTAssertEqual(try URLCommandParser.parse(original.url).get(), original)
     }
 
+    func testParseMainByIDAndName() throws {
+        XCTAssertEqual(try parse("simpledisplay://main?id=5"),
+                       .setMain(target: .id(5)))
+        XCTAssertEqual(try parse("simpledisplay://main?name=UU%20Virtual"),
+                       .setMain(target: .name("UU Virtual")))
+    }
+
+    func testMainRoundTrip() throws {
+        let original = URLCommand.setMain(target: .name("UU Virtual"))
+        XCTAssertEqual(try URLCommandParser.parse(original.url).get(), original)
+    }
+
     // MARK: - Mode
 
     func testParseModeMinimal() throws {

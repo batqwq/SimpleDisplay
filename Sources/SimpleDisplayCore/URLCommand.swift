@@ -12,6 +12,8 @@ public enum URLCommand: Equatable, Sendable {
     /// visible (physical) display up front, skipping the revert countdown the
     /// app otherwise runs. Meant for scripted/remote use.
     case setEnabled(target: RemoveTarget, enabled: Bool, headless: Bool)
+    /// Switch the primary (main) display to an active, non-mirrored display.
+    case setMain(target: RemoveTarget)
     /// Mirror a display onto the main display, or stop mirroring it. A
     /// separate, reversible state from enable/disable.
     case setMirrored(target: RemoveTarget, mirrored: Bool)
@@ -43,7 +45,7 @@ public enum URLCommandError: Error, Equatable, Sendable, CustomStringConvertible
         case .wrongScheme(let found):
             return "expected scheme 'simpledisplay', got '\(found ?? "<none>")'"
         case .unknownHost(let host):
-            return "unknown action '\(host)' — expected create/remove/reconfigure/enable/disable/mirror/unmirror/mode/status/open"
+            return "unknown action '\(host)' — expected create/remove/reconfigure/enable/disable/main/mirror/unmirror/mode/status/open"
         case .missingHost:
             return "URL has no action (expected simpledisplay://<action>)"
         case .missingParameter(let name):
@@ -88,6 +90,8 @@ public enum URLCommandParser {
                     .setEnabled(target: target, enabled: false, headless: $0)
                 }
             }
+        case "main":
+            return parseTarget(params).map(URLCommand.setMain)
         case "mirror":
             return parseTarget(params).map { .setMirrored(target: $0, mirrored: true) }
         case "unmirror":
@@ -344,6 +348,9 @@ extension URLCommand {
             components.host = enabled ? "enable" : "disable"
             components.queryItems = targetQueryItems(target)
                 + (headless && !enabled ? [URLQueryItem(name: "headless", value: "true")] : [])
+        case .setMain(let target):
+            components.host = "main"
+            components.queryItems = targetQueryItems(target)
         case .setMirrored(let target, let mirrored):
             components.host = mirrored ? "mirror" : "unmirror"
             components.queryItems = targetQueryItems(target)

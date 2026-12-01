@@ -15,6 +15,7 @@
   "footer_compat": "macOS 14+ \u2022 Apple Silicon & Intel",
   "badge_main": "Main",
   "badge_set_main": "Set Main",
+  "badge_set_secondary": "Set Secondary",
   "badge_virtual": "Virtual",
   "badge_disabled": "Disabled",
   "no_displays": "No displays found",
@@ -69,5 +70,18 @@
   "error_virtual": "Virtual display unavailable: %@",
   "preset_tv": "TV & Others",
   "unknown_virtual_display_id": "No virtual display with ID %@",
-  "unknown_virtual_display_name": "No virtual display named \"%@\""
+  "unknown_virtual_display_name": "No virtual display named \"%@\"",
+  "uu_section_title": "UU Remote Automation",
+  "uu_status_connected": "UU Remote connected",
+  "uu_status_standby": "UU Remote standby",
+  "uu_status_not_running": "UURemoteServer not running",
+  "uu_auto_toggle_quick": "Auto-create virtual display & set as main when UU connects",
+  "uu_auto_create_virtual": "Auto-create virtual display on UU connect",
+  "uu_auto_set_main": "Auto-set virtual / UU display as Main on connect",
+  "uu_restore_on_disconnect": "Restore physical Main & clean up temp virtual on disconnect",
+  "uu_preset_label": "Virtual preset",
+  "uu_apply_now": "Virtual Main",
+  "uu_restore_now": "Restore Main",
+  "uu_applying_virtual_main": "Setting up UU virtual main display...",
+  "uu_restoring_main": "Restoring physical main display..."
 }

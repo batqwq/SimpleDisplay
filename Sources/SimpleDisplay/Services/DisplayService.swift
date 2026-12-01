@@ -188,7 +188,7 @@ final class DisplayService {
 
     // MARK: - Set Main Display
 
-    func setMainDisplay(_ displayID: CGDirectDisplayID) throws {
+    func setMainDisplay(_ displayID: CGDirectDisplayID, permanently: Bool = true) throws {
         let currentMain = CGMainDisplayID()
         guard displayID != currentMain else { return }
 
@@ -213,11 +213,24 @@ final class DisplayService {
             CGConfigureDisplayOrigin(config, id, newX, newY)
         }
 
-        let completeErr = CGCompleteDisplayConfiguration(config, .permanently)
+        let completeErr = CGCompleteDisplayConfiguration(config, permanently ? .permanently : .forSession)
         guard completeErr == .success else {
             CGCancelDisplayConfiguration(config)
             throw DisplayError.configurationFailed("Failed to set main display")
         }
+    }
+
+    /// True if a non-built-in display appears to be a virtual monitor (created by
+    /// SimpleDisplay, UU Remote, or another CGVirtualDisplay host) rather than a
+    /// physical HDMI/DP external monitor.
+    func isLikelyExternalVirtualDisplay(id: CGDirectDisplayID, name: String, isBuiltIn: Bool) -> Bool {
+        guard !isBuiltIn else { return false }
+        let vendor = CGDisplayVendorNumber(id)
+        if vendor == 0x1234 || vendor == 0x5555 || vendor == 0x5556 {
+            return true
+        }
+        return name.localizedCaseInsensitiveContains("Virtual")
+            || name.localizedCaseInsensitiveContains("UU")
     }
 
     // MARK: - Enable / Disable Display

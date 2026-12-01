@@ -11,8 +11,8 @@ struct DisplayRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // Configure button (virtual displays only)
-            if display.isVirtual {
+            // Configure button (SimpleDisplay-managed virtual displays only)
+            if viewModel.isManagedVirtual(display) {
                 Button {
                     if isConfiguring {
                         viewModel.navigate(to: .displayList)
@@ -37,11 +37,20 @@ struct DisplayRowView: View {
                 HStack(spacing: 6) {
                     if display.isMain {
                         BadgeView(text: locale.t("badge_main"), color: .blue)
-                    } else if display.isActive && !display.isVirtual && !display.isMirrored {
+                        if viewModel.canSwapMainDisplay {
+                            Button {
+                                viewModel.setAsSecondaryDisplay(display)
+                            } label: {
+                                BadgeView(text: locale.t("badge_set_secondary"), color: .secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(viewModel.isBusy)
+                        }
+                    } else if display.isActive && !display.isMirrored {
                         Button {
                             viewModel.setAsMainDisplay(display)
                         } label: {
-                            BadgeView(text: locale.t("badge_set_main"), color: .secondary)
+                            BadgeView(text: locale.t("badge_set_main"), color: .indigo)
                         }
                         .buttonStyle(.borderless)
                         .disabled(viewModel.isBusy)

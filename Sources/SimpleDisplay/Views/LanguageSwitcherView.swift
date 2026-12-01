@@ -4,6 +4,7 @@ struct LanguageSwitcherView: View {
     @Environment(LocaleManager.self) private var locale
 
     private let languages: [(code: String, label: String)] = [
+        ("zh-Hans", "简中"),
         ("en", "EN"),
         ("es", "ES"),
         ("de", "DE"),

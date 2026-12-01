@@ -189,8 +189,13 @@ struct MenuBarContentView: View {
                 .padding(.vertical, 8)
                 .padding(.horizontal, 4)
             }
-            .frame(minHeight: 200, maxHeight: 450)
+            .frame(minHeight: 160, maxHeight: 400)
         }
+
+        Divider()
+
+        // UU Remote Auto-Display quick bar
+        uuQuickBar
 
         Divider()
 
@@ -229,5 +234,59 @@ struct MenuBarContentView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private var uuQuickBar: some View {
+        let virtualIsMain = viewModel.displays.contains { $0.isVirtual && $0.isMain }
+        let autoEnabled = Binding<Bool>(
+            get: { viewModel.uuAutoCreateVirtual && viewModel.uuAutoSetMain },
+            set: { enabled in
+                viewModel.uuAutoCreateVirtual = enabled
+                viewModel.uuAutoSetMain = enabled
+            }
+        )
+        HStack(spacing: 8) {
+            Circle()
+                .fill(viewModel.uuConnected ? Color.green : (viewModel.uuServerRunning ? Color.orange : Color.gray))
+                .frame(width: 7, height: 7)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: viewModel.uuConnected
+                     ? locale.t("uu_status_connected")
+                     : (viewModel.uuServerRunning ? locale.t("uu_status_standby") : locale.t("uu_status_not_running")))
+                    .font(.caption)
+                    .fontWeight(.medium)
+                Text(verbatim: viewModel.uuPreset.label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                if virtualIsMain {
+                    viewModel.restoreBuiltInMainNow()
+                } else {
+                    viewModel.triggerUUVirtualMainNow()
+                }
+            } label: {
+                Text(verbatim: locale.t(virtualIsMain ? "uu_restore_now" : "uu_apply_now"))
+                    .font(.caption2)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .disabled(viewModel.isBusy)
+
+            Toggle("", isOn: autoEnabled)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+                .help(locale.t("uu_auto_toggle_quick"))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
     }
 }

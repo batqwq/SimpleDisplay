@@ -6,15 +6,24 @@ final class LocaleManager: @unchecked Sendable {
 
     private(set) var language: String
     private var translations: [String: String] = [:]
-    private let supportedLanguages = ["en", "es", "de"]
+    private let supportedLanguages = ["en", "zh-Hans", "es", "de"]
     private let storageKey = "com.simpledisplay.language"
 
     init() {
         // Priority: saved preference > system language > English
         let saved = UserDefaults.standard.string(forKey: storageKey)
-        let system = Locale.preferredLanguages.first?.components(separatedBy: "-").first
-        let detected = saved ?? system ?? "en"
-        language = ["en", "es", "de"].contains(detected) ? detected : "en"
+        let preferred = Locale.preferredLanguages.first
+        let detected: String
+        if let saved, supportedLanguages.contains(saved) {
+            detected = saved
+        } else if let preferred, preferred.hasPrefix("zh") {
+            detected = "zh-Hans"
+        } else if let code = preferred?.components(separatedBy: "-").first, supportedLanguages.contains(code) {
+            detected = code
+        } else {
+            detected = "en"
+        }
+        language = detected
         loadTranslations()
     }
 
