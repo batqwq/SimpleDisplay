@@ -82,6 +82,8 @@
   "uu_preset_label": "Preajuste virtual",
   "uu_apply_now": "Virtual Principal",
   "uu_restore_now": "Restaurar",
+  "uu_disable_builtin": "Apagar interna",
+  "uu_enable_builtin": "Encender interna",
   "uu_applying_virtual_main": "Configurando pantalla principal para UU...",
   "uu_restoring_main": "Restaurando pantalla principal física..."
 }

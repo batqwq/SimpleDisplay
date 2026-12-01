@@ -82,6 +82,8 @@
   "uu_preset_label": "自动虚拟屏预设",
   "uu_apply_now": "建屏设主屏",
   "uu_restore_now": "恢复内置主屏",
+  "uu_disable_builtin": "关内置屏",
+  "uu_enable_builtin": "开内置屏",
   "uu_applying_virtual_main": "正在为 UU 准备虚拟主屏...",
   "uu_restoring_main": "正在恢复内置屏为主屏幕..."
 }

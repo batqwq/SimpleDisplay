@@ -484,6 +484,9 @@ final class DisplayManagerViewModel {
         let modeToRestore: DisplayMode? = !wasEnabled
             ? (display.isPlaceholder ? uuid.flatMap { statePersistence.state(forUUID: $0)?.lastMode } : display.currentMode)
             : nil
+        let brightnessToRestore: Float? = (!wasEnabled && display.isBuiltIn)
+            ? uuid.flatMap { statePersistence.state(forUUID: $0)?.savedBrightness }
+            : nil
         isBusy = true
         busyMessage = wasEnabled
             ? t("disabling_format", display.name)
@@ -495,7 +498,14 @@ final class DisplayManagerViewModel {
                 // A member of a mirror set must leave it before being disabled,
                 // in its own settled transaction.
                 await dissolveMirrors(involving: display)
+                let savedBrightness = display.isBuiltIn ? displayService.getBrightness(for: display.id) : nil
+                if display.isBuiltIn {
+                    _ = displayService.setBrightness(0.0, for: display.id)
+                }
                 do { try displayService.disableDisplay(display.id, allDisplays: displays) } catch {
+                    if let savedBrightness {
+                        _ = displayService.setBrightness(savedBrightness, for: display.id)
+                    }
                     errorMessage = error.localizedDescription
                     return
                 }
@@ -506,7 +516,8 @@ final class DisplayManagerViewModel {
                     // Only a confirmed headless disable may be re-applied on launch.
                     statePersistence.recordDisabled(
                         uuid: uuid, id: display.id, name: display.name,
-                        headless: goesHeadless && headless, lastMode: display.currentMode
+                        headless: goesHeadless && headless, lastMode: display.currentMode,
+                        savedBrightness: savedBrightness
                     )
                     if goesHeadless && !headless {
                         startHeadlessCountdown(uuid: uuid, id: display.id, name: display.name)
@@ -549,6 +560,10 @@ final class DisplayManagerViewModel {
             // Restore the pre-disable mode if re-enabling reset it (e.g. HiDPI → non-HiDPI).
             if let modeToRestore, let uuid {
                 restoreMode(modeToRestore, forUUID: uuid)
+            }
+            if let brightnessToRestore, brightnessToRestore > 0.02 {
+                let liveID = uuid.flatMap { displayService.displayID(forUUID: $0) } ?? display.id
+                _ = displayService.setBrightness(brightnessToRestore, for: liveID)
             }
 
             // Safety: nothing visible left and no countdown handling it (defensive;
@@ -616,7 +631,9 @@ final class DisplayManagerViewModel {
         busyMessage = t("enabling_format", pending.name)
         defer { isBusy = false; busyMessage = nil }
         let targetID = displayService.displayID(forUUID: pending.uuid) ?? pending.id
-        let lastMode = statePersistence.state(forUUID: pending.uuid)?.lastMode
+        let savedEntry = statePersistence.state(forUUID: pending.uuid)
+        let lastMode = savedEntry?.lastMode
+        let savedBrightness = savedEntry?.savedBrightness
         do {
             try displayService.enableDisplay(targetID)
             statePersistence.recordEnabled(uuid: pending.uuid)
@@ -626,6 +643,10 @@ final class DisplayManagerViewModel {
         }
         await settleAndRefresh()
         if let lastMode { restoreMode(lastMode, forUUID: pending.uuid) }
+        if let savedBrightness, savedBrightness > 0.02 {
+            let liveID = displayService.displayID(forUUID: pending.uuid) ?? targetID
+            _ = displayService.setBrightness(savedBrightness, for: liveID)
+        }
     }
 
     // MARK: - Mirror
@@ -1094,12 +1115,17 @@ final class DisplayManagerViewModel {
             for (uuid, ghost) in disabledGhosts where !ghost.isVirtual && savedByUUID[uuid]?.headless != true {
                 let targetID = displayService.displayID(forUUID: uuid) ?? ghost.id
                 let lastMode = savedByUUID[uuid]?.lastMode
+                let savedBrightness = savedByUUID[uuid]?.savedBrightness
                 do {
                     try displayService.enableDisplay(targetID)
                     statePersistence.recordEnabled(uuid: uuid)
                     logger.warning("Recovered '\(ghost.name)': it was off with no visible display left and headless was never confirmed")
                     await settleAndRefresh()
                     if let lastMode { restoreMode(lastMode, forUUID: uuid) }
+                    if let savedBrightness, savedBrightness > 0.02 {
+                        let liveID = displayService.displayID(forUUID: uuid) ?? targetID
+                        _ = displayService.setBrightness(savedBrightness, for: liveID)
+                    }
                 } catch {
                     logger.warning("Could not recover '\(ghost.name)': \(error.localizedDescription)")
                 }
@@ -1211,6 +1237,17 @@ final class DisplayManagerViewModel {
                 await self.restoreAfterUUDisconnect()
             }
         }
+    }
+
+    var builtInDisplay: DisplayInfo? {
+        displays.first { $0.isBuiltIn }
+    }
+
+    /// Manually disables or re-enables the built-in display (with backlight dim/restore).
+    func toggleBuiltInDisplayManual() {
+        guard let builtIn = builtInDisplay else { return }
+        if builtIn.isActive && activeDisplays.count <= 1 { return }
+        toggleDisplay(builtIn, headless: false)
     }
 
     /// Manually runs the "create virtual display if needed + promote to main" workflow.

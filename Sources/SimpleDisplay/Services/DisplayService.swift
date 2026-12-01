@@ -233,6 +233,33 @@ final class DisplayService {
             || name.localizedCaseInsensitiveContains("UU")
     }
 
+    // MARK: - Built-in Backlight Control (DisplayServices SPI)
+
+    private typealias DSGetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    private typealias DSSetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
+
+    private static let displayServicesHandle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
+    private static let dsGetBrightness: DSGetBrightnessFn? = displayServicesHandle.flatMap { h in
+        dlsym(h, "DisplayServicesGetBrightness").map { unsafeBitCast($0, to: DSGetBrightnessFn.self) }
+    }
+    private static let dsSetBrightness: DSSetBrightnessFn? = displayServicesHandle.flatMap { h in
+        dlsym(h, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: DSSetBrightnessFn.self) }
+    }
+
+    func getBrightness(for displayID: CGDirectDisplayID) -> Float? {
+        guard CGDisplayIsBuiltin(displayID) != 0, let fn = Self.dsGetBrightness else { return nil }
+        var val: Float = -1
+        let rc = fn(displayID, &val)
+        return (rc == 0 && val >= 0) ? val : nil
+    }
+
+    @discardableResult
+    func setBrightness(_ value: Float, for displayID: CGDirectDisplayID) -> Bool {
+        guard CGDisplayIsBuiltin(displayID) != 0, let fn = Self.dsSetBrightness else { return false }
+        let clamped = max(0.0, min(1.0, value))
+        return fn(displayID, clamped) == 0
+    }
+
     // MARK: - Enable / Disable Display
 
     /// Disables a display for real via the private `CGSConfigureDisplayEnabled`

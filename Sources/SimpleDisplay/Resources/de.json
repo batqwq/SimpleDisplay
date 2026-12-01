@@ -82,6 +82,8 @@
   "uu_preset_label": "Virtuelle Vorlage",
   "uu_apply_now": "Virtuell Haupt",
   "uu_restore_now": "Haupt zurück",
+  "uu_disable_builtin": "Intern aus",
+  "uu_enable_builtin": "Intern ein",
   "uu_applying_virtual_main": "UU-Hauptbildschirm wird eingerichtet...",
   "uu_restoring_main": "Physischer Hauptbildschirm wird wiederhergestellt..."
 }

@@ -82,6 +82,8 @@
   "uu_preset_label": "Virtual preset",
   "uu_apply_now": "Virtual Main",
   "uu_restore_now": "Restore Main",
+  "uu_disable_builtin": "Disable Built-in",
+  "uu_enable_builtin": "Enable Built-in",
   "uu_applying_virtual_main": "Setting up UU virtual main display...",
   "uu_restoring_main": "Restoring physical main display..."
 }

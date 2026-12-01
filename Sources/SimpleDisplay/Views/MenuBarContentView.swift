@@ -265,6 +265,20 @@ struct MenuBarContentView: View {
 
             Spacer()
 
+            if let builtIn = viewModel.builtInDisplay,
+               (!builtIn.isActive || viewModel.activeDisplays.count >= 2) {
+                Button {
+                    viewModel.toggleBuiltInDisplayManual()
+                } label: {
+                    Text(verbatim: locale.t(builtIn.isActive ? "uu_disable_builtin" : "uu_enable_builtin"))
+                        .font(.caption2)
+                }
+                .buttonStyle(.bordered)
+                .tint(builtIn.isActive ? .orange : .green)
+                .controlSize(.mini)
+                .disabled(viewModel.isBusy)
+            }
+
             Button {
                 if virtualIsMain {
                     viewModel.restoreBuiltInMainNow()
