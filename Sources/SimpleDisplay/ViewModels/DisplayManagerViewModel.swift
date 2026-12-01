@@ -141,7 +141,8 @@ final class DisplayManagerViewModel {
         // remain re-enableable even if macOS never brought them back online.
         for entry in statePersistence.loadAll() where entry.isDisabled {
             if let id = entry.lastKnownID, let name = entry.name {
-                disabledGhosts[entry.uuid] = .disabledPlaceholder(id: id, uuid: entry.uuid, name: name)
+                let wasBuiltIn = entry.isBuiltIn ?? (name.localizedCaseInsensitiveContains("Built-in") || name.localizedCaseInsensitiveContains("内建"))
+                disabledGhosts[entry.uuid] = .disabledPlaceholder(id: id, uuid: entry.uuid, name: name, isBuiltIn: wasBuiltIn)
             }
         }
         refresh()
@@ -188,11 +189,15 @@ final class DisplayManagerViewModel {
         let vIDs = virtualDisplayIDs
         var result = physical.map { info in
             let isManaged = vIDs.contains(info.id)
-            let isExternalVirtual = !isManaged && displayService.isLikelyExternalVirtualDisplay(
-                id: info.id, name: info.name, isBuiltIn: info.isBuiltIn
+            let isDetectedVirtual = !isManaged && displayService.isLikelyVirtualDisplay(
+                id: info.id, uuid: info.uuid, name: info.name, isBuiltIn: info.isBuiltIn
             )
-            let isVirtual = isManaged || isExternalVirtual
-            let displayName = isManaged ? (virtualDisplayNames[info.id] ?? info.name) : info.name
+            let isVirtual = isManaged || isDetectedVirtual
+            var displayName = isManaged ? (virtualDisplayNames[info.id] ?? info.name) : info.name
+            if isVirtual && (displayName == "Built-in Retina Display" || displayName == "内建视网膜显示器") {
+                displayName = "UU Virtual"
+            }
+            let effectiveBuiltIn = isVirtual ? false : info.isBuiltIn
             var filteredModes: [DisplayMode]? = nil
             if isManaged, let cfg = virtualService.config(for: info.id) {
                 let capped = info.availableModes.filter {
@@ -200,7 +205,7 @@ final class DisplayManagerViewModel {
                 }
                 if !capped.isEmpty { filteredModes = capped }
             }
-            return info.with(name: displayName, isVirtual: isVirtual, availableModes: filteredModes)
+            return info.with(name: displayName, isVirtual: isVirtual, isBuiltIn: effectiveBuiltIn, availableModes: filteredModes)
         }
 
         // Re-attach rows for disabled displays that have left the online list,
@@ -516,6 +521,7 @@ final class DisplayManagerViewModel {
                     // Only a confirmed headless disable may be re-applied on launch.
                     statePersistence.recordDisabled(
                         uuid: uuid, id: display.id, name: display.name,
+                        isBuiltIn: display.isBuiltIn,
                         headless: goesHeadless && headless, lastMode: display.currentMode,
                         savedBrightness: savedBrightness
                     )
@@ -1240,7 +1246,8 @@ final class DisplayManagerViewModel {
     }
 
     var builtInDisplay: DisplayInfo? {
-        displays.first { $0.isBuiltIn }
+        displays.first { !$0.isVirtual && $0.isBuiltIn }
+            ?? displays.first { !$0.isVirtual && ($0.name.localizedCaseInsensitiveContains("Built-in") || $0.name.localizedCaseInsensitiveContains("内建")) }
     }
 
     /// Manually disables or re-enables the built-in display (with backlight dim/restore).

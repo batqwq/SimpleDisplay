@@ -25,11 +25,11 @@ struct DisplayInfo: Identifiable, Equatable {
     var isActive: Bool { isEnabled }
     var isMirrored: Bool { mirroredToDisplayID != kCGNullDirectDisplay }
 
-    func with(name: String, isVirtual: Bool, availableModes: [DisplayMode]? = nil) -> DisplayInfo {
+    func with(name: String, isVirtual: Bool, isBuiltIn: Bool? = nil, availableModes: [DisplayMode]? = nil) -> DisplayInfo {
         DisplayInfo(
             id: id, uuid: uuid, name: name, currentMode: currentMode,
             availableModes: availableModes ?? self.availableModes, isVirtual: isVirtual,
-            isBuiltIn: isBuiltIn, isMain: isMain, isEnabled: isEnabled,
+            isBuiltIn: isBuiltIn ?? self.isBuiltIn, isMain: isMain, isEnabled: isEnabled,
             mirroredToDisplayID: mirroredToDisplayID,
             physicalSize: physicalSize, backingScaleFactor: backingScaleFactor
         )
@@ -62,11 +62,11 @@ struct DisplayInfo: Identifiable, Equatable {
     /// Minimal disabled row reconstructed from persisted identity alone, when no
     /// live CoreGraphics info is available (e.g. a display disabled in a prior
     /// session that never came back online). `currentMode` is a 0×0 sentinel.
-    static func disabledPlaceholder(id: CGDirectDisplayID, uuid: String, name: String) -> DisplayInfo {
+    static func disabledPlaceholder(id: CGDirectDisplayID, uuid: String, name: String, isBuiltIn: Bool = false) -> DisplayInfo {
         DisplayInfo(
             id: id, uuid: uuid, name: name,
             currentMode: DisplayMode(width: 0, height: 0, pixelWidth: 0, pixelHeight: 0, refreshRate: 0, isHiDPI: false),
-            availableModes: [], isVirtual: false, isBuiltIn: false,
+            availableModes: [], isVirtual: false, isBuiltIn: isBuiltIn,
             isMain: false, isEnabled: false, mirroredToDisplayID: kCGNullDirectDisplay,
             physicalSize: .zero, backingScaleFactor: 1.0
         )

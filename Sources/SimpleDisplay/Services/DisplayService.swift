@@ -220,15 +220,24 @@ final class DisplayService {
         }
     }
 
-    /// True if a non-built-in display appears to be a virtual monitor (created by
-    /// SimpleDisplay, UU Remote, or another CGVirtualDisplay host) rather than a
-    /// physical HDMI/DP external monitor.
-    func isLikelyExternalVirtualDisplay(id: CGDirectDisplayID, name: String, isBuiltIn: Bool) -> Bool {
-        guard !isBuiltIn else { return false }
+    /// True if a display appears to be a virtual monitor (created by SimpleDisplay,
+    /// UU Remote, or another CGVirtualDisplay host) rather than a physical panel.
+    /// Note: when the real built-in panel is disabled via CGSConfigureDisplayEnabled,
+    /// macOS can report `CGDisplayIsBuiltin == 1` and vendor/model `0x756e6b6e/0x76697274`
+    /// (`'unkn'/'virt'`) for the remaining virtual display, so check model/vendor/UUID too.
+    func isLikelyVirtualDisplay(id: CGDirectDisplayID, uuid: String?, name: String, isBuiltIn: Bool) -> Bool {
         let vendor = CGDisplayVendorNumber(id)
+        let model = CGDisplayModelNumber(id)
+        if model == 0x76697274 /* 'virt' */ {
+            return true
+        }
         if vendor == 0x1234 || vendor == 0x5555 || vendor == 0x5556 {
             return true
         }
+        if let uuid, uuid.hasPrefix("00001234-") || uuid.hasPrefix("00005555-") || uuid.hasPrefix("00005556-") {
+            return true
+        }
+        guard !isBuiltIn else { return false }
         return name.localizedCaseInsensitiveContains("Virtual")
             || name.localizedCaseInsensitiveContains("UU")
     }

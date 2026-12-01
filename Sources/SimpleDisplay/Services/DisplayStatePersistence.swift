@@ -14,6 +14,7 @@ struct PersistedDisplayState: Codable {
     /// for backward compatibility with state written by older versions.
     var lastKnownID: UInt32?
     var name: String?
+    var isBuiltIn: Bool?
     /// True once the user confirmed turning off the last visible (physical)
     /// display. Only then may the app re-apply that disable on launch without
     /// the revert countdown; an unconfirmed one is undone instead.
@@ -42,11 +43,12 @@ final class DisplayStatePersistence {
         loadConfigs().first { $0.uuid == uuid }
     }
 
-    func recordDisabled(uuid: String, id: CGDirectDisplayID, name: String, headless: Bool = false, lastMode: DisplayMode? = nil, savedBrightness: Float? = nil) {
+    func recordDisabled(uuid: String, id: CGDirectDisplayID, name: String, isBuiltIn: Bool? = nil, headless: Bool = false, lastMode: DisplayMode? = nil, savedBrightness: Float? = nil) {
         upsert(uuid: uuid) {
             $0.isDisabled = true
             $0.lastKnownID = id
             $0.name = name
+            if let isBuiltIn { $0.isBuiltIn = isBuiltIn }
             if let lastMode, lastMode.width > 0 { $0.lastMode = lastMode }
             if let savedBrightness { $0.savedBrightness = savedBrightness }
             $0.headless = headless ? true : nil
