@@ -62,11 +62,18 @@
 {
     if (!_display) return NO;
 
-    CGVirtualDisplayMode *mode = [[CGVirtualDisplayMode alloc]
+    NSMutableArray<CGVirtualDisplayMode *> *modes = [NSMutableArray array];
+    if (hiDPI && width / 2 >= 100 && height / 2 >= 100) {
+        CGVirtualDisplayMode *hidpiMode = [[CGVirtualDisplayMode alloc]
+            initWithWidth:(width / 2) height:(height / 2) refreshRate:refreshRate];
+        if (hidpiMode) [modes addObject:hidpiMode];
+    }
+    CGVirtualDisplayMode *nativeMode = [[CGVirtualDisplayMode alloc]
         initWithWidth:width height:height refreshRate:refreshRate];
+    if (nativeMode) [modes addObject:nativeMode];
 
     CGVirtualDisplaySettings *settings = [[CGVirtualDisplaySettings alloc] init];
-    settings.modes = @[mode];
+    settings.modes = modes;
     settings.hiDPI = hiDPI ? 1 : 0;
 
     @try {

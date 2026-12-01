@@ -251,8 +251,10 @@ final class DisplayManagerViewModel {
         var stableHits = 0
         for _ in 0..<maxPolls {
             try? await Task.sleep(for: .milliseconds(200))
-            let current = Set(displayService.fetchDisplays().map { $0.id })
-            if current == previous {
+            let fetched = displayService.fetchDisplays()
+            let current = Set(fetched.map { $0.id })
+            let hasPlaceholderSize = fetched.contains { $0.isActive && $0.currentMode.width <= 1 }
+            if current == previous && !hasPlaceholderSize {
                 stableHits += 1
                 if stableHits >= 2 { break }   // unchanged across ~400ms
             } else {
