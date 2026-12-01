@@ -78,7 +78,7 @@
   "uu_auto_toggle_quick": "UU 连接时自动新建虚拟屏并设为主屏",
   "uu_auto_create_virtual": "连接时自动新建虚拟屏（若当前无虚拟屏）",
   "uu_auto_set_main": "连接时自动将虚拟 / UU 屏设为主屏幕",
-  "uu_restore_on_disconnect": "断开时恢复内置屏为主屏并清理临时虚拟屏",
+  "uu_restore_on_disconnect": "会话结束时自动恢复内置屏（重新点亮 + 设为主屏 + 清理临时虚拟屏）",
   "uu_preset_label": "自动虚拟屏预设",
   "uu_apply_now": "建屏设主屏",
   "uu_restore_now": "恢复内置主屏",

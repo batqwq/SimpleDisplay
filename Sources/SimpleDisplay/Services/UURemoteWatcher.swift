@@ -113,7 +113,8 @@ final class UURemoteWatcher {
         } else {
             consecutiveIdle += 1
             consecutiveActive = 0
-            if debouncedConnected && consecutiveIdle >= disconnectPolls {
+            let neededIdle = (pid == nil) ? 1 : disconnectPolls
+            if debouncedConnected && consecutiveIdle >= neededIdle {
                 debouncedConnected = false
                 onConnectionChanged?(false)
             }

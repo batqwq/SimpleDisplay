@@ -1260,13 +1260,30 @@ final class DisplayManagerViewModel {
         scheduleUUAutomation(connected: false)
     }
 
-    /// Ensures quitting while a temporary UU virtual display is main safely promotes
-    /// the physical display back before tearing down virtual displays.
+    /// Ensures quitting while a temporary UU virtual display is main (or while
+    /// built-in was disabled) safely restores the physical display before teardown.
     func cleanupBeforeTermination() {
         uuWatcher.stop()
         uuAutomationTask?.cancel()
-        guard let autoID = uuAutoCreatedDisplayID else { return }
+        headlessTask?.cancel()
+        headlessPending = nil
         refresh()
+
+        if let disabledBuiltIn = displays.first(where: { $0.isBuiltIn && !$0.isActive }) {
+            let uuid = disabledBuiltIn.uuid
+            let targetID = uuid.flatMap { displayService.displayID(forUUID: $0) } ?? disabledBuiltIn.id
+            let savedBrightness = uuid.flatMap { statePersistence.state(forUUID: $0)?.savedBrightness }
+            if (try? displayService.enableDisplay(targetID)) != nil {
+                if let uuid { statePersistence.recordEnabled(uuid: uuid) }
+                if let savedBrightness, savedBrightness > 0.02 {
+                    let liveID = uuid.flatMap { displayService.displayID(forUUID: $0) } ?? targetID
+                    _ = displayService.setBrightness(savedBrightness, for: liveID)
+                }
+                refresh()
+            }
+        }
+
+        guard let autoID = uuAutoCreatedDisplayID else { return }
         if CGMainDisplayID() == autoID {
             let fallback = uuPreviousMainUUID.flatMap { uuid in
                 displays.first(where: { $0.uuid == uuid && $0.isActive && !$0.isMirrored })
@@ -1350,15 +1367,49 @@ final class DisplayManagerViewModel {
         guard !isBusy else { return }
         refresh()
 
+        let disabledPhysical = displays.filter {
+            !$0.isVirtual && !$0.isActive &&
+            ($0.isBuiltIn || $0.name.localizedCaseInsensitiveContains("Built-in") || $0.name.localizedCaseInsensitiveContains("内建"))
+        }
         let autoID = uuAutoCreatedDisplayID
         let currentMain = displays.first(where: { $0.isMain })
-        let needMainRestore = currentMain?.isVirtual == true || (autoID != nil && currentMain?.id == autoID)
-        guard needMainRestore || autoID != nil else { return }
+        let needMainRestore = currentMain?.isVirtual == true || (autoID != nil && currentMain?.id == autoID) || !disabledPhysical.isEmpty
+        guard !disabledPhysical.isEmpty || needMainRestore || autoID != nil else { return }
 
         isBusy = true
         busyMessage = t("uu_restoring_main")
         defer { isBusy = false; busyMessage = nil }
 
+        // Step 1: Re-enable any manually disabled built-in display & restore its mode + backlight.
+        for display in disabledPhysical {
+            let uuid = display.uuid
+            if let uuid, headlessPending?.uuid == uuid {
+                headlessTask?.cancel()
+                headlessPending = nil
+            }
+            let savedEntry = uuid.flatMap { statePersistence.state(forUUID: $0) }
+            let lastMode = display.isPlaceholder ? savedEntry?.lastMode : display.currentMode
+            let savedBrightness = savedEntry?.savedBrightness
+            let targetID = uuid.flatMap { displayService.displayID(forUUID: $0) } ?? display.id
+            do {
+                try displayService.enableDisplay(targetID)
+                if let uuid { statePersistence.recordEnabled(uuid: uuid) }
+                logger.info("UU disconnected: re-enabled '\(display.name)'")
+                await settleAndRefresh()
+                if let lastMode, let uuid {
+                    await restoreModeVerified(lastMode, forUUID: uuid)
+                }
+                if let savedBrightness, savedBrightness > 0.02 {
+                    let liveID = uuid.flatMap { displayService.displayID(forUUID: $0) } ?? targetID
+                    _ = displayService.setBrightness(savedBrightness, for: liveID)
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+
+        // Step 2: Restore the physical/built-in display as Main before removing temp virtuals.
         if needMainRestore {
             let restoreTarget = uuPreviousMainUUID.flatMap { uuid in
                 displays.first(where: { $0.uuid == uuid && $0.isActive && !$0.isMirrored })
@@ -1377,6 +1428,7 @@ final class DisplayManagerViewModel {
             }
         }
 
+        // Step 3: Remove any auto-created temporary UU virtual display (only if no longer Main).
         if let autoID, CGMainDisplayID() != autoID {
             if let autoDisplay = displays.first(where: { $0.id == autoID }) {
                 await forgetDisabledState(of: autoDisplay)
