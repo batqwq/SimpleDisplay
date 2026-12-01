@@ -95,15 +95,16 @@ struct DisplayRowView: View {
                 .disabled(viewModel.isBusy || (!display.isMirrored && viewModel.activeDisplays.count < 2))
             }
 
-            // Enable/Disable toggle
+            // Enable/Disable toggle (or safe blackout toggle on NVRMFB built-in)
+            let rowOn = display.isActive && !(display.isBuiltIn && viewModel.isBuiltInBlackedOut)
             Toggle("", isOn: Binding(
-                get: { display.isActive },
+                get: { rowOn },
                 set: { _ in viewModel.toggleDisplay(display) }
             ))
             .toggleStyle(.switch)
             .controlSize(.mini)
             .labelsHidden()
-            .disabled(viewModel.isBusy || (display.isActive && viewModel.activeDisplays.count <= 1))
+            .disabled(viewModel.isBusy || (rowOn && viewModel.activeDisplays.count <= 1))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

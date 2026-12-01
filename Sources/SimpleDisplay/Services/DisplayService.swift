@@ -2,6 +2,7 @@ import AppKit
 import ColorSync
 import CoreGraphics
 import Foundation
+import IOKit
 import VirtualDisplayBridge
 import os
 
@@ -267,6 +268,20 @@ final class DisplayService {
         guard CGDisplayIsBuiltin(displayID) != 0, let fn = Self.dsSetBrightness else { return false }
         let clamped = max(0.0, min(1.0, value))
         return fn(displayID, clamped) == 0
+    }
+
+    var hasNVRMFramebuffer: Bool {
+        var iter: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("NVRMNVDAFramebuffer"), &iter) == KERN_SUCCESS else {
+            return false
+        }
+        defer { IOObjectRelease(iter) }
+        let first = IOIteratorNext(iter)
+        if first != 0 {
+            IOObjectRelease(first)
+            return true
+        }
+        return false
     }
 
     // MARK: - Enable / Disable Display

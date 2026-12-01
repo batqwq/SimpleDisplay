@@ -94,6 +94,10 @@ final class DisplayManagerViewModel {
     var uuServerRunning: Bool = false
     var uuConnected: Bool = false
     var uuAutoCreatedDisplayID: CGDirectDisplayID?
+    var isBuiltInBlackedOut: Bool = false
+    private var blackoutSavedBrightness: Float?
+    private var blackoutSavedMode: DisplayMode?
+    private var blackoutBuiltInUUID: String?
     private var uuPreviousMainUUID: String?
     private var uuAutomationTask: Task<Void, Never>?
     private let uuWatcher = UURemoteWatcher()
@@ -476,6 +480,16 @@ final class DisplayManagerViewModel {
     /// remote use); otherwise that case runs a revert countdown.
     func toggleDisplay(_ display: DisplayInfo, headless: Bool = false) {
         guard !isBusy else { return }
+        if display.isBuiltIn && displayService.hasNVRMFramebuffer {
+            if isBuiltInBlackedOut && display.isActive {
+                Task { await setBuiltInSafeBlackout(false) }
+                return
+            }
+            if display.isActive {
+                Task { await setBuiltInSafeBlackout(true) }
+                return
+            }
+        }
         let wasEnabled = display.isActive
         let uuid = display.uuid
         // Turning this one off would leave only virtual displays: nothing visible.
@@ -1250,11 +1264,67 @@ final class DisplayManagerViewModel {
             ?? displays.first { !$0.isVirtual && ($0.name.localizedCaseInsensitiveContains("Built-in") || $0.name.localizedCaseInsensitiveContains("内建")) }
     }
 
-    /// Manually disables or re-enables the built-in display (with backlight dim/restore).
+    /// Manually disables or re-enables the built-in display safely.
+    /// On NVRMFB, CGSConfigureDisplayEnabled(false) cannot be re-enabled within
+    /// the same WindowServer session (returns 1001), so use reversible
+    /// backlight-0 + mirror-to-virtual blackout instead.
     func toggleBuiltInDisplayManual() {
         guard let builtIn = builtInDisplay else { return }
+        if displayService.hasNVRMFramebuffer && builtIn.isActive {
+            Task { await setBuiltInSafeBlackout(!isBuiltInBlackedOut) }
+            return
+        }
         if builtIn.isActive && activeDisplays.count <= 1 { return }
         toggleDisplay(builtIn, headless: false)
+    }
+
+    private func setBuiltInSafeBlackout(_ enableBlackout: Bool) async {
+        guard !isBusy else { return }
+        refresh()
+        guard let builtIn = builtInDisplay, builtIn.isActive else { return }
+
+        isBusy = true
+        busyMessage = t(enableBlackout ? "disabling_format" : "enabling_format", builtIn.name)
+        defer { isBusy = false; busyMessage = nil }
+
+        if enableBlackout {
+            blackoutBuiltInUUID = builtIn.uuid
+            blackoutSavedMode = builtIn.currentMode
+            blackoutSavedBrightness = displayService.getBrightness(for: builtIn.id)
+            _ = displayService.setBrightness(0.0, for: builtIn.id)
+
+            if let virtualTarget = displays.first(where: { $0.isVirtual && $0.isActive && !$0.isMirrored }) {
+                if builtIn.isMain {
+                    try? displayService.setMainDisplay(virtualTarget.id, permanently: false)
+                    await settleAndRefresh()
+                }
+                if let latestBuiltIn = builtInDisplay, latestBuiltIn.isActive, !latestBuiltIn.isMain, !latestBuiltIn.isMirrored {
+                    do {
+                        try displayService.mirrorDisplay(latestBuiltIn.id, onto: virtualTarget.id)
+                        await settleAndRefresh()
+                    } catch {
+                        logger.warning("Mirror during safe blackout skipped: \(error.localizedDescription)")
+                    }
+                }
+            }
+            isBuiltInBlackedOut = true
+        } else {
+            if builtIn.isMirrored {
+                try? displayService.unmirrorDisplay(builtIn.id)
+                await settleAndRefresh()
+            }
+            if let savedMode = blackoutSavedMode, let uuid = blackoutBuiltInUUID ?? builtIn.uuid {
+                await restoreModeVerified(savedMode, forUUID: uuid)
+            }
+            if let br = blackoutSavedBrightness, br > 0.02 {
+                let liveID = builtInDisplay?.id ?? builtIn.id
+                _ = displayService.setBrightness(br, for: liveID)
+            }
+            isBuiltInBlackedOut = false
+            blackoutSavedBrightness = nil
+            blackoutSavedMode = nil
+            blackoutBuiltInUUID = nil
+        }
     }
 
     /// Manually runs the "create virtual display if needed + promote to main" workflow.
@@ -1275,6 +1345,20 @@ final class DisplayManagerViewModel {
         headlessTask?.cancel()
         headlessPending = nil
         refresh()
+
+        if isBuiltInBlackedOut, let builtIn = builtInDisplay, builtIn.isActive {
+            if builtIn.isMirrored {
+                try? displayService.unmirrorDisplay(builtIn.id)
+            }
+            if let br = blackoutSavedBrightness, br > 0.02 {
+                _ = displayService.setBrightness(br, for: builtIn.id)
+            }
+            isBuiltInBlackedOut = false
+            blackoutSavedBrightness = nil
+            blackoutSavedMode = nil
+            blackoutBuiltInUUID = nil
+            refresh()
+        }
 
         if let disabledBuiltIn = displays.first(where: { $0.isBuiltIn && !$0.isActive }) {
             let uuid = disabledBuiltIn.uuid
@@ -1378,14 +1462,34 @@ final class DisplayManagerViewModel {
             !$0.isVirtual && !$0.isActive &&
             ($0.isBuiltIn || $0.name.localizedCaseInsensitiveContains("Built-in") || $0.name.localizedCaseInsensitiveContains("内建"))
         }
+        let needBlackoutRestore = isBuiltInBlackedOut
         let autoID = uuAutoCreatedDisplayID
         let currentMain = displays.first(where: { $0.isMain })
         let needMainRestore = currentMain?.isVirtual == true || (autoID != nil && currentMain?.id == autoID) || !disabledPhysical.isEmpty
-        guard !disabledPhysical.isEmpty || needMainRestore || autoID != nil else { return }
+        guard needBlackoutRestore || !disabledPhysical.isEmpty || needMainRestore || autoID != nil else { return }
 
         isBusy = true
         busyMessage = t("uu_restoring_main")
         defer { isBusy = false; busyMessage = nil }
+
+        // Step 0: Undo safe blackout (unmirror + restore mode + restore backlight) if active.
+        if needBlackoutRestore, let builtIn = builtInDisplay, builtIn.isActive {
+            if builtIn.isMirrored {
+                try? displayService.unmirrorDisplay(builtIn.id)
+                await settleAndRefresh()
+            }
+            if let savedMode = blackoutSavedMode, let uuid = blackoutBuiltInUUID ?? builtIn.uuid {
+                await restoreModeVerified(savedMode, forUUID: uuid)
+            }
+            if let br = blackoutSavedBrightness, br > 0.02 {
+                let liveID = builtInDisplay?.id ?? builtIn.id
+                _ = displayService.setBrightness(br, for: liveID)
+            }
+            isBuiltInBlackedOut = false
+            blackoutSavedBrightness = nil
+            blackoutSavedMode = nil
+            blackoutBuiltInUUID = nil
+        }
 
         // Step 1: Re-enable any manually disabled built-in display & restore its mode + backlight.
         for display in disabledPhysical {
