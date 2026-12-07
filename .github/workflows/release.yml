@@ -12,6 +12,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache SwiftPM release build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-release-${{ hashFiles('Package.swift', 'Sources/**') }}
+          restore-keys: ${{ runner.os }}-spm-release-
+
+      - name: Run tests
+        run: swift test
+
       - name: Build, sign, and create DMG
         run: make dmg VERSION=${GITHUB_REF_NAME#v}
 

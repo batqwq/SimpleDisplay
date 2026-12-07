@@ -3,18 +3,62 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'website/**'
+      - 'branding/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/FUNDING.yml'
+      - 'LICENSE'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'website/**'
+      - 'branding/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/FUNDING.yml'
+      - 'LICENSE'
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  test-and-build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-debug-${{ hashFiles('Package.swift', 'Sources/**', 'Tests/**') }}
+          restore-keys: ${{ runner.os }}-spm-debug-
+
+      - name: Run tests
+        run: swift test
+
+      - name: Fast single-arch build
+        run: swift build
+
+  dmg:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test-and-build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache SwiftPM release build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-release-${{ hashFiles('Package.swift', 'Sources/**') }}
+          restore-keys: ${{ runner.os }}-spm-release-
 
       - name: Build, sign, and create DMG
         run: make dmg
